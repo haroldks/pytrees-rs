@@ -109,6 +109,15 @@ A few things change with a custom error:
   prediction that is not the index of a class, is a `ValueError`.
 - `train_error_` is the cost your function measured.
 
+## Sample weights
+
+`fit` and `fit_anytime` take `sample_weight`, one finite, non-negative weight
+per row (or one number for all rows). The weights are passed to the Rust
+search, which stores them with the data, but nothing uses them yet: the tree
+is the same with or without them. In Rust, `Dataset::set_weights` attaches
+them, and `Dataset::weight(tid)` or `DataView::weight(tid)` reads the weight
+of row `tid` (1 when there are none).
+
 ## Threshold skipping
 
 Most of ConTree's speed comes from skipping thresholds without evaluating
