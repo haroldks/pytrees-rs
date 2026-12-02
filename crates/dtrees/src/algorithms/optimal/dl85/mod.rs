@@ -1,4 +1,4 @@
-use crate::algorithms::common::errors::ErrorWrapper;
+use crate::algorithms::common::errors::{ErrorWrapper, NodeData};
 use crate::algorithms::common::heuristics::Heuristic;
 use crate::algorithms::common::types::{
     BranchingChoice, BranchingPolicy, FitError, NodeDataType, RuleType, SearchResult,
@@ -589,12 +589,16 @@ where
     }
 
     /// `(error, prediction)` of the current node as a leaf, from its class
-    /// counts or its instance ids depending on the configuration.
+    /// counts, its instance ids or the fields chosen, depending on the
+    /// configuration.
     fn compute_leaf_error(&self, cover: &mut Cover) -> (f64, f64) {
-        if self.config.data_type == NodeDataType::ClassesSupport {
-            return self.error_fn.compute(&cover.labels_count());
+        match self.config.data_type {
+            NodeDataType::ClassesSupport => self.error_fn.compute(&cover.labels_count()),
+            NodeDataType::Tids => self.error_fn.compute(&cover.to_vec()),
+            NodeDataType::Fields(fields) => {
+                self.error_fn.compute_node(&NodeData::of(cover, fields))
+            }
         }
-        self.error_fn.compute(&cover.to_vec())
     }
 
     /// `(seconds, error)` of every improvement of the tree at the root, in

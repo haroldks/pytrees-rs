@@ -34,7 +34,8 @@ impl DL85Config {
     /// Whether nodes two levels from the bottom use the depth-2 solver.
     ///
     /// The solver works from class counts, so it is skipped when the error
-    /// function takes row indices ([`NodeDataType::Tids`]).
+    /// function takes row indices ([`NodeDataType::Tids`]) or a node
+    /// ([`NodeDataType::Fields`]).
     pub fn use_depth2_optimization(&self) -> bool {
         self.optimal_depth2policy == OptimalDepth2Policy::Enabled
             && self.data_type == NodeDataType::ClassesSupport

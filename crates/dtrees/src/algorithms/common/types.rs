@@ -152,6 +152,21 @@ pub enum NodeDataType {
     ClassesSupport,
     /// The ids of the instances, for custom error functions.
     Tids,
+    /// A [`NodeData`](crate::algorithms::common::errors::NodeData) with the
+    /// fields chosen here, for custom error functions; see
+    /// [`ErrorWrapper::compute_node`](crate::algorithms::common::errors::ErrorWrapper::compute_node).
+    Fields(NodeFields),
+}
+
+/// The fields of a node a custom error function asked for.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, Eq, PartialEq)]
+pub struct NodeFields {
+    /// The number of instances of each class.
+    pub class_counts: bool,
+    /// The ids of the instances.
+    pub tids: bool,
+    /// The tests from the root to the node.
+    pub path: bool,
 }
 
 /// `(branch searched first, its lower bound, the other branch's lower bound)`.
