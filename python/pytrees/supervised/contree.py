@@ -7,7 +7,7 @@ import warnings
 import numpy as np
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.utils.multiclass import check_classification_targets
-from sklearn.utils.validation import validate_data
+from sklearn.utils.validation import _check_sample_weight, validate_data
 
 from pytrees._native.contree import RawConTree
 
@@ -164,26 +164,35 @@ class ConTreeClassifier(ClassifierMixin, TreeClassifier, BaseEstimator):
         self.error_function_input = error_function_input
         self.threshold_skipping = threshold_skipping
 
-    def fit(self, X, y):
-        """Fit the tree and return ``self``."""
+    def fit(self, X, y, sample_weight=None):
+        """Fit the tree and return ``self``.
+
+        ``sample_weight``, one non-negative weight per row, is passed to the
+        native search, which stores it with the data but does not use it yet:
+        the tree is the same with or without it.
+        """
         X, encoded = self._validate(X, y)
+        weights = self._weights(sample_weight, X)
         native = self._native_search(use_lds=self.use_lds)
-        native.fit(X, encoded)
+        native.fit(X, encoded, weights)
         self._store(native)
         return self
 
-    def fit_anytime(self, X, y, callback=None):
+    def fit_anytime(self, X, y, callback=None, sample_weight=None):
         """Fit with the anytime search, reporting improvements as they happen.
 
         ``callback(error, seconds, status)`` is invoked each time a pass finds
         a better tree, so a caller can follow a long search or plot how the
         error decreases over time.
 
+        ``sample_weight`` is handled as in :meth:`fit`.
+
         Returns ``self``.
         """
         X, encoded = self._validate(X, y)
+        weights = self._weights(sample_weight, X)
         native = self._native_search(use_lds=True)
-        native.fit_anytime(X, encoded, callback)
+        native.fit_anytime(X, encoded, callback, weights)
         self._store(native)
         return self
 
@@ -198,6 +207,16 @@ class ConTreeClassifier(ClassifierMixin, TreeClassifier, BaseEstimator):
             np.ascontiguousarray(X),
             np.ascontiguousarray(encoded, dtype=np.int64),
         )
+
+    @staticmethod
+    def _weights(sample_weight, X):
+        """``sample_weight`` as the native search takes it, or ``None``."""
+        if sample_weight is None:
+            return None
+        weights = _check_sample_weight(
+            sample_weight, X, dtype=np.float64, ensure_non_negative=True
+        )
+        return np.ascontiguousarray(weights)
 
     def _skipping(self):
         """``threshold_skipping`` as the native search spells it."""

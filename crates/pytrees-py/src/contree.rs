@@ -181,7 +181,11 @@ impl RawConTree {
         }
     }
 
-    fn dataset(x: &PyReadonlyArray2<'_, f64>, y: &PyReadonlyArray1<'_, i64>) -> PyResult<Dataset> {
+    fn dataset(
+        x: &PyReadonlyArray2<'_, f64>,
+        y: &PyReadonlyArray1<'_, i64>,
+        sample_weight: Option<&PyReadonlyArray1<'_, f64>>,
+    ) -> PyResult<Dataset> {
         let shape = x.shape();
         let (n_rows, n_features) = (shape[0], shape[1]);
         if y.len() != n_rows {
@@ -208,7 +212,14 @@ impl RawConTree {
             labels.push(label as usize);
         }
 
-        Dataset::from_rows(values, &labels, n_features).map_err(dataset_err)
+        let mut dataset = Dataset::from_rows(values, &labels, n_features).map_err(dataset_err)?;
+        if let Some(weights) = sample_weight {
+            let weights = weights.as_slice().map_err(|_| {
+                PyValueError::new_err("sample_weight must be a contiguous float64 array")
+            })?;
+            dataset.set_weights(weights.to_vec()).map_err(dataset_err)?;
+        }
+        Ok(dataset)
     }
 }
 
@@ -271,13 +282,17 @@ impl RawConTree {
     }
 
     /// Fits the tree. `y` must already be encoded as `0..n_classes`.
+    /// `sample_weight`, one weight per row, is stored on the dataset; the
+    /// search does not use it.
+    #[pyo3(signature = (x, y, sample_weight = None))]
     fn fit(
         &mut self,
         py: Python<'_>,
         x: PyReadonlyArray2<'_, f64>,
         y: PyReadonlyArray1<'_, i64>,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
     ) -> PyResult<()> {
-        let dataset = Self::dataset(&x, &y)?;
+        let dataset = Self::dataset(&x, &y, sample_weight.as_ref())?;
         let params = self.params;
         let loss = self.loss(py, dataset.num_labels());
 
@@ -334,16 +349,17 @@ impl RawConTree {
     /// Runs the anytime search, reporting each improvement as it happens.
     ///
     /// `callback(error, seconds, status)` is invoked whenever a pass finds a
-    /// better tree.
-    #[pyo3(signature = (x, y, callback = None))]
+    /// better tree. `sample_weight` is handled as in `fit`.
+    #[pyo3(signature = (x, y, callback = None, sample_weight = None))]
     fn fit_anytime(
         &mut self,
         py: Python<'_>,
         x: PyReadonlyArray2<'_, f64>,
         y: PyReadonlyArray1<'_, i64>,
         callback: Option<Py<PyAny>>,
+        sample_weight: Option<PyReadonlyArray1<'_, f64>>,
     ) -> PyResult<()> {
-        let dataset = Self::dataset(&x, &y)?;
+        let dataset = Self::dataset(&x, &y, sample_weight.as_ref())?;
         let params = self.params;
         let loss = self.loss(py, dataset.num_labels());
 

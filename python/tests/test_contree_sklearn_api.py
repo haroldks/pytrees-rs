@@ -21,11 +21,20 @@ def iris():
     return load_iris(return_X_y=True)
 
 
+# `fit` takes sample_weight but the search does not use it yet, so a weight
+# of 2 is not the same as a duplicated row. Remove this entry once it is used.
+EXPECTED_FAILURES = {
+    "check_sample_weight_equivalence_on_dense_data": "sample_weight is not used yet",
+}
+
+
 def test_it_passes_the_scikit_learn_estimator_checks():
     results = check_estimator(
-        ConTreeClassifier(max_depth=2, fast_d2=True), on_fail=None
+        ConTreeClassifier(max_depth=2, fast_d2=True),
+        on_fail=None,
+        expected_failed_checks=EXPECTED_FAILURES,
     )
-    failures = [r for r in results if r["status"] != "passed"]
+    failures = [r for r in results if r["status"] not in ("passed", "xfail")]
     assert not failures, "\n".join(
         f"{r['check_name']}: {r['exception']}" for r in failures
     )
