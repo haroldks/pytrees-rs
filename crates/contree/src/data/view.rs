@@ -164,6 +164,11 @@ impl<'a> DataView<'a> {
         &self.label_freq
     }
 
+    /// Weight of instance `tid`; see [`Dataset::weight`].
+    pub fn weight(&self, tid: usize) -> f64 {
+        self.dataset.weight(tid)
+    }
+
     /// Number of classes in the dataset.
     pub fn get_num_labels(&self) -> usize {
         self.dataset.num_labels()

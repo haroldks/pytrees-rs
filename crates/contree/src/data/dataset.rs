@@ -13,6 +13,8 @@ pub struct Dataset {
     // `fit` refuses a dataset that is not prepared.
     sorted: bool,
     indexed: bool,
+    /// The weight of each instance, by instance id; `None` when unweighted.
+    weights: Option<Vec<f64>>,
 }
 
 impl Dataset {
@@ -60,6 +62,37 @@ impl Dataset {
     /// Sets the number of classes.
     pub fn set_num_label(&mut self, value: usize) {
         self.num_labels = value;
+    }
+
+    /// Gives each instance a weight: `weights[i]` is the weight of instance
+    /// `i`. Weights must be finite and non-negative, one per instance.
+    ///
+    /// The search does not use them: they are carried for code that reads
+    /// them, through [`Self::weight`] or a view's
+    /// [`DataView::weight`](crate::data::view::DataView::weight).
+    pub fn set_weights(&mut self, weights: Vec<f64>) -> Result<(), DatasetError> {
+        let rows = self.count();
+        if weights.len() != rows {
+            return Err(DatasetError::WeightCount {
+                weights: weights.len(),
+                rows,
+            });
+        }
+        if let Some(row) = weights.iter().position(|w| !w.is_finite() || *w < 0.0) {
+            return Err(DatasetError::InvalidWeight { row });
+        }
+        self.weights = Some(weights);
+        Ok(())
+    }
+
+    /// The weight of every instance, by instance id; `None` when unweighted.
+    pub fn weights(&self) -> Option<&[f64]> {
+        self.weights.as_deref()
+    }
+
+    /// The weight of instance `tid`: 1 when the dataset is unweighted.
+    pub fn weight(&self, tid: usize) -> f64 {
+        self.weights.as_ref().map_or(1.0, |weights| weights[tid])
     }
 
     /// Sorts every column by value.
@@ -117,6 +150,10 @@ pub enum DatasetError {
         label: usize,
         rows: usize,
     },
+    /// Not one weight per instance.
+    WeightCount { weights: usize, rows: usize },
+    /// A weight that is negative, NaN or infinite.
+    InvalidWeight { row: usize },
 }
 
 impl std::fmt::Display for DatasetError {
@@ -139,6 +176,15 @@ impl std::fmt::Display for DatasetError {
                 "row {row}: label {label} in a dataset of {rows} rows; labels must be a dense \
                  encoding starting at 0"
             ),
+            DatasetError::WeightCount { weights, rows } => {
+                write!(
+                    f,
+                    "{weights} weights for {rows} rows; give one weight per row"
+                )
+            }
+            DatasetError::InvalidWeight { row } => {
+                write!(f, "row {row}: weights must be finite and non-negative")
+            }
         }
     }
 }
@@ -215,5 +261,70 @@ impl<'a> IntoIterator for &'a Dataset {
 
     fn into_iter(self) -> Self::IntoIter {
         self.features.iter()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Dataset, DatasetError};
+    use crate::data::view::DataView;
+
+    /// Four rows, one feature with values 0..4 and labels 0, 0, 1, 1.
+    fn dataset() -> Dataset {
+        Dataset::from_rows(&[0.0, 1.0, 2.0, 3.0], &[0, 0, 1, 1], 1).unwrap()
+    }
+
+    #[test]
+    fn an_unweighted_dataset_weighs_every_row_one() {
+        let data = dataset();
+        assert_eq!(data.weights(), None);
+        assert!((0..4).all(|tid| data.weight(tid) == 1.0));
+    }
+
+    #[test]
+    fn weights_are_kept_by_instance_id() {
+        let mut data = dataset();
+        data.set_weights(vec![0.5, 2.0, 0.0, 3.25]).unwrap();
+        assert_eq!(data.weights(), Some(&[0.5, 2.0, 0.0, 3.25][..]));
+        assert_eq!(data.weight(3), 3.25);
+    }
+
+    #[test]
+    fn weights_must_be_one_per_row() {
+        let mut data = dataset();
+        assert_eq!(
+            data.set_weights(vec![1.0; 3]),
+            Err(DatasetError::WeightCount {
+                weights: 3,
+                rows: 4
+            })
+        );
+        assert_eq!(data.weights(), None);
+    }
+
+    #[test]
+    fn weights_must_be_finite_and_non_negative() {
+        for bad in [-1.0, f64::NAN, f64::INFINITY] {
+            let mut data = dataset();
+            assert_eq!(
+                data.set_weights(vec![1.0, bad, 1.0, 1.0]),
+                Err(DatasetError::InvalidWeight { row: 1 })
+            );
+        }
+    }
+
+    #[test]
+    fn every_view_reads_the_weights_of_its_instances() {
+        let weights = vec![0.5, 2.0, 0.0, 3.25];
+        let mut data = dataset();
+        data.set_weights(weights.clone()).unwrap();
+        let root = DataView::root(&data, false);
+        let (left, right) = root.split(0, 2);
+        for view in [&root, &left, &right] {
+            for tid in view.instance_ids() {
+                assert_eq!(view.weight(tid), weights[tid]);
+            }
+        }
+        assert_eq!(left.instance_ids().len() + right.instance_ids().len(), 4);
     }
 }
