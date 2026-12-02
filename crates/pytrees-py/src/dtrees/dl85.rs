@@ -3,7 +3,7 @@
 use dtrees_rs::algorithms::common::errors::{ErrorWrapper, NativeError};
 use dtrees_rs::algorithms::common::heuristics::Heuristic;
 use dtrees_rs::algorithms::common::types::{
-    BranchingPolicy, LowerBoundPolicy, OptimalDepth2Policy,
+    BranchingPolicy, LowerBoundPolicy, NodeDataType, OptimalDepth2Policy,
 };
 use dtrees_rs::algorithms::optimal::depth2::ErrorMinimizer;
 use dtrees_rs::algorithms::optimal::dl85::{DL85Builder, DL85};
@@ -82,7 +82,7 @@ impl RawDL85 {
         fast_d2=true,
         similarity_lb=true,
         dynamic_branching=true,
-        error_function_input="class_counts",
+        error_function_input=None,
         discrepancy=None,
         gain=None,
         topk=None,
@@ -103,7 +103,7 @@ impl RawDL85 {
         fast_d2: bool,
         similarity_lb: bool,
         dynamic_branching: bool,
-        error_function_input: &str,
+        error_function_input: Option<&Bound<'_, PyAny>>,
         discrepancy: Option<DiscrepancySpec>,
         gain: Option<GainSpec>,
         topk: Option<TopKSpec>,
@@ -114,7 +114,10 @@ impl RawDL85 {
         let heuristic = options::heuristic(heuristic)?;
         let cache = options::cache(cache)?;
         let failure = ErrorSlot::default();
-        let data_type = options::error_function_input(error_function_input)?;
+        let data_type = match error_function_input {
+            Some(value) => options::error_function_input(value)?,
+            None => NodeDataType::ClassesSupport,
+        };
 
         let mut node_rules: Vec<Box<dyn Rule>> = vec![];
         let mut search_rules: Vec<Box<dyn Rule>> = vec![];

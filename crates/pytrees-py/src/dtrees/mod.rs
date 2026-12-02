@@ -13,6 +13,7 @@ use pyo3::prelude::*;
 /// Fills `pytrees._native.dtrees`.
 pub fn add_classes(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<dl85::RawDL85>()?;
+    module.add_class::<errors::PyNodeData>()?;
     module.add_class::<lgdt::RawLGDT>()?;
     Ok(())
 }

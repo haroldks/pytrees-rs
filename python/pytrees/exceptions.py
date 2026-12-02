@@ -9,6 +9,17 @@ class SearchFailedError(Exception):
     """The native search failed."""
 
 
+class PathCacheWarning(UserWarning):
+    """An error function reads the path, but the cache finds subproblems by
+    their rows.
+
+    With ``cache="cover"``, two leaves with the same rows share one cache
+    entry even when their paths differ, so an error that depends on the path
+    may be taken from the wrong leaf. ``cache="trie"`` finds subproblems by
+    their tests and has no such issue.
+    """
+
+
 class ThresholdSkippingWarning(UserWarning):
     """Threshold skipping was forced on for a loss it may not suit.
 

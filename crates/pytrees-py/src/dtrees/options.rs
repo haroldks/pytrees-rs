@@ -6,11 +6,11 @@
 use dtrees_rs::algorithms::common::heuristics::{
     GiniIndex, Heuristic, InformationGain, NoHeuristic, WeightedEntropy,
 };
-use dtrees_rs::algorithms::common::types::NodeDataType;
+use dtrees_rs::algorithms::common::types::{NodeDataType, NodeFields};
 use dtrees_rs::algorithms::optimal::rules::{Exponential, Luby, Monotonic, StepStrategy};
 use dtrees_rs::caching::{Caching, CoverMap, Trie};
 use pyo3::exceptions::PyValueError;
-use pyo3::PyResult;
+use pyo3::prelude::*;
 
 fn unknown(option: &str, value: &str, accepted: &str) -> pyo3::PyErr {
     PyValueError::new_err(format!(
@@ -46,17 +46,49 @@ pub(crate) fn cache(value: &str) -> PyResult<Box<dyn Caching + Send + Sync>> {
 }
 
 /// `error_function_input`: what a custom error function receives at each
-/// node, the class counts or the indices of the rows in it.
-pub(crate) fn error_function_input(value: &str) -> PyResult<NodeDataType> {
-    match value {
-        "class_counts" => Ok(NodeDataType::ClassesSupport),
-        "indices" => Ok(NodeDataType::Tids),
-        _ => Err(unknown(
-            "error_function_input",
-            value,
-            "class_counts, indices",
-        )),
+/// node. A name gives that one list: the class counts or the indices of the
+/// rows. A collection of names gives a `NodeData` with those fields, among
+/// class_counts, indices and path.
+pub(crate) fn error_function_input(value: &Bound<'_, PyAny>) -> PyResult<NodeDataType> {
+    if let Ok(name) = value.extract::<String>() {
+        return match name.as_str() {
+            "class_counts" => Ok(NodeDataType::ClassesSupport),
+            "indices" => Ok(NodeDataType::Tids),
+            _ => Err(unknown(
+                "error_function_input",
+                &name,
+                "class_counts, indices, or a collection of class_counts, indices, path",
+            )),
+        };
     }
+    let names = value.try_iter().map_err(|_| {
+        PyValueError::new_err(
+            "error_function_input must be a name or a collection of names \
+             (class_counts, indices, path)",
+        )
+    })?;
+    let mut fields = NodeFields::default();
+    for name in names {
+        let name: String = name?.extract()?;
+        match name.as_str() {
+            "class_counts" => fields.class_counts = true,
+            "indices" => fields.tids = true,
+            "path" => fields.path = true,
+            _ => {
+                return Err(unknown(
+                    "error_function_input field",
+                    &name,
+                    "class_counts, indices, path",
+                ))
+            }
+        }
+    }
+    if fields == NodeFields::default() {
+        return Err(PyValueError::new_err(
+            "error_function_input names no field; give at least one of class_counts, indices, path",
+        ));
+    }
+    Ok(NodeDataType::Fields(fields))
 }
 
 /// `step_strategy`: how a rule's budget grows between restarts.

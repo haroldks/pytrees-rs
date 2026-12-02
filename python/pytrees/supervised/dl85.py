@@ -1,5 +1,8 @@
+import warnings
+
 import numpy as np
 from ..base import TreeClassifier, validate_binary_classification
+from ..exceptions import PathCacheWarning
 from sklearn.base import BaseEstimator, ClassifierMixin
 from .._dl85 import dl85_search
 
@@ -57,10 +60,17 @@ class DL85Classifier(ClassifierMixin, TreeClassifier, BaseEstimator):
         Search first the branch with the higher known lower bound. Turned off
         when any rule is given.
 
-    error_function_input : {"class_counts", "indices"}, default="class_counts"
-        What ``error_function`` receives at each node: the count of each class,
-        or the indices of the rows in the node. ``"indices"`` needs an
-        ``error_function``.
+    error_function_input : str or collection of str, default="class_counts"
+        What ``error_function`` receives at each node. A name gives one list:
+        ``"class_counts"``, the count of each class, or ``"indices"``, the
+        indices of the rows in the node. A collection of names, for example
+        ``("indices", "path")``, gives a ``NodeData`` object whose attributes
+        ``class_counts``, ``indices`` and ``path`` hold the fields named;
+        ``path`` is the list of ``(feature, value)`` tests from the root to the
+        node, sorted by feature. Anything but ``"class_counts"`` needs an
+        ``error_function``. With ``"path"`` and ``cache="cover"``, a
+        ``PathCacheWarning`` is raised: that cache shares one entry between
+        nodes with the same rows, whatever their path.
 
     discrepancy : pytrees.rules.DiscrepancyRule, optional
         Limited discrepancy search.
@@ -82,8 +92,8 @@ class DL85Classifier(ClassifierMixin, TreeClassifier, BaseEstimator):
         with what ``error_function_input`` selects. Replaces the built-in
         misclassification error; the tree then minimises the sum of the leaf
         errors. ``prediction`` is the index of a class in ``classes_``. With
-        ``"indices"``, the depth-2 solver is not used, since it works from
-        class counts.
+        ``"indices"`` or a collection of names, the depth-2 solver is not
+        used, since it works from class counts.
 
     Attributes
     ----------
@@ -212,10 +222,24 @@ class DL85Classifier(ClassifierMixin, TreeClassifier, BaseEstimator):
         return self
 
     def _native_search(self):
-        if self.error_function_input == "indices" and self.error_function is None:
+        fields = self.error_function_input
+        if fields != "class_counts" and self.error_function is None:
             raise ValueError(
-                'error_function_input="indices" needs an error_function: the '
+                f"error_function_input={fields!r} needs an error_function: the "
                 "built-in error only understands class counts"
+            )
+        try:
+            asks_for_path = not isinstance(fields, str) and "path" in fields
+        except TypeError:
+            # Not a collection: the native search refuses it with a clear message.
+            asks_for_path = False
+        if asks_for_path and self.cache != "trie":
+            warnings.warn(
+                f'error_function_input asks for "path" with cache={self.cache!r}, which '
+                "shares one entry between nodes with the same rows whatever their "
+                'path; use cache="trie" if the error depends on the path',
+                PathCacheWarning,
+                stacklevel=3,
             )
         return dl85_search(
             self,
