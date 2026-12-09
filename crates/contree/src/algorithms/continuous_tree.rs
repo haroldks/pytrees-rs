@@ -643,7 +643,15 @@ impl ConTree {
             return;
         }
 
-        let sorted_by_heuristic_indices = view.ordered_possible_splits(feature_index);
+        // Without the heuristic the Gini order is not computed: take the
+        // splits from left to right.
+        let natural_order: Vec<usize>;
+        let split_order: &[usize] = if config.use_heuristic {
+            view.ordered_possible_splits(feature_index)
+        } else {
+            natural_order = (0..possible_splits.len()).collect();
+            &natural_order
+        };
 
         let mut pruner = IntervalsPruner::new(
             possible_splits,
@@ -658,7 +666,7 @@ impl ConTree {
 
         let mut pruned = vec![false; possible_splits.len()];
 
-        for &split_idx in sorted_by_heuristic_indices {
+        for &split_idx in split_order {
             if !self.time_remains() {
                 return;
             }

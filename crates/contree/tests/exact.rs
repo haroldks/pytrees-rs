@@ -127,9 +127,10 @@ fn fit_mid(dataset: &Dataset, depth: usize, min_sup: usize, fast_d2: bool) -> Fi
 }
 
 /// Every other configuration that has to reach the same optimum: the
-/// exhaustive search with the `first` selector, and the anytime search with
-/// both selectors under every budget schedule. `first` goes through its own
-/// Gini-priority split loop, which the plain search does not exercise.
+/// exhaustive search with the `first` selector, with and without the Gini
+/// ordering, and the anytime search with both selectors under every budget
+/// schedule. `first` goes through its own split loop, which the plain search
+/// does not exercise.
 fn other_searches(
     dataset: &Dataset,
     depth: usize,
@@ -137,20 +138,22 @@ fn other_searches(
     fast_d2: bool,
 ) -> Vec<(String, FitOutcome)> {
     let mut out = Vec::new();
-    let mut first = ConTree::new(
-        min_sup,
-        depth,
-        60.0,
-        f64::INFINITY,
-        PointSelector::First,
-        0.0,
-        true,
-        fast_d2,
-    );
-    out.push((
-        "ConTree first".to_string(),
-        first.fit(dataset).expect("fit"),
-    ));
+    for use_heuristic in [false, true] {
+        let mut first = ConTree::new(
+            min_sup,
+            depth,
+            60.0,
+            f64::INFINITY,
+            PointSelector::First,
+            0.0,
+            use_heuristic,
+            fast_d2,
+        );
+        out.push((
+            format!("ConTree first heuristic={use_heuristic}"),
+            first.fit(dataset).expect("fit"),
+        ));
+    }
     for schedule in ScheduleKind::ALL {
         for selector in [PointSelector::Mid, PointSelector::First] {
             let mut lds = ConTreeLds::new(
@@ -333,19 +336,24 @@ fn all_searches(
 ) -> Vec<(String, Result<FitOutcome, SearchError>)> {
     let mut out = Vec::new();
     for selector in [PointSelector::Mid, PointSelector::First] {
-        let mut solver = ConTree::new(
-            min_sup,
-            depth,
-            60.0,
-            f64::INFINITY,
-            selector,
-            0.0,
-            true,
-            fast_d2,
-        )
-        .with_loss(loss())
-        .with_skipping(skipping);
-        out.push((format!("ConTree {selector}"), solver.fit(dataset)));
+        for use_heuristic in [false, true] {
+            let mut solver = ConTree::new(
+                min_sup,
+                depth,
+                60.0,
+                f64::INFINITY,
+                selector,
+                0.0,
+                use_heuristic,
+                fast_d2,
+            )
+            .with_loss(loss())
+            .with_skipping(skipping);
+            out.push((
+                format!("ConTree {selector} heuristic={use_heuristic}"),
+                solver.fit(dataset),
+            ));
+        }
     }
     for schedule in ScheduleKind::ALL {
         for selector in [PointSelector::Mid, PointSelector::First] {
